@@ -30,19 +30,8 @@ use
 };
 
 
-#[ cfg( feature = "tokio_io" ) ]
-//
-use tokio::io::{ AsyncRead as TokAsyncRead, AsyncWrite as TokAsyncWrite };
-
-
-
-#[ cfg( feature = "map_pharos" ) ]
-//
-use
-{
-	futures :: { FutureExt                                                         } ,
-	pharos  :: { Observable, ObservableLocal, Observe, ObserveConfig, ObserveLocal } ,
-};
+#[ cfg( feature = "tokio_io" ) ] use tokio::io::{ AsyncRead as TokAsyncRead, AsyncWrite as TokAsyncWrite };
+#[ cfg( feature = "map_pharos" ) ] use pharos::{ Events, Observable, ObserveConfig };
 
 
 // A buffer for the current message or error.
@@ -638,53 +627,16 @@ impl<St, I> TokAsyncRead for IoStream<St, I> where St: TryStream<Ok = I, Error =
 #[ cfg_attr( nightly, doc(cfg( feature = "map_pharos" )) ) ]
 /// This impl requires the `map_pharos` feature.
 //
-impl<St, I, Ev> Observable<Ev> for IoStream<St, I>
-
-	where St: Sink<I, Error = io::Error> + TryStream<Ok = I, Error = io::Error> + Observable<Ev> + Unpin ,
-	      Ev: Clone + Send + 'static                                                                     ,
-	      St: Send                                                                                       ,
-	      I : Send                                                                                       ,
-
+impl<St, I, Ev> Observable<Ev> for IoStream<St, I> where St: Observable<Ev> + Unpin
 {
 	type Error = <St as Observable<Ev>>::Error;
 
 
-	fn observe( &mut self, options: ObserveConfig<Ev> ) -> Observe<'_, Ev, Self::Error> { async move
+	fn observe( &mut self, options: ObserveConfig<Ev> ) -> Result< Events<Ev>, Self::Error >
 	{
-		let result = self.inner.observe( options ).await;
-
-		result.map_err( Into::into )
-
-	}.boxed() }
-}
-
-
-
-#[ cfg( feature = "map_pharos" ) ]
-#[ cfg_attr( nightly, doc(cfg( feature = "map_pharos" )) ) ]
-/// This impl requires the `map_pharos` feature.
-//
-impl<St, I, Ev> ObservableLocal<Ev> for IoStream<St, I>
-
-	where St: Sink<I, Error = io::Error> + TryStream<Ok = I, Error = io::Error> + ObservableLocal<Ev> + Unpin ,
-	      Ev: Clone + Send + 'static                                                                          ,
-
-{
-	type Error = <St as ObservableLocal<Ev>>::Error;
-
-
-	fn observe_local( &mut self, options: ObserveConfig<Ev> ) -> ObserveLocal<'_, Ev, Self::Error>
-	{
-		async move
-		{
-			let result = self.inner.observe_local( options ).await;
-
-			result.map_err( Into::into )
-
-		}.boxed_local()
+		self.inner.observe( options )
 	}
 }
-
 
 
 impl<St, I> Borrow<St> for IoStream<St, I>

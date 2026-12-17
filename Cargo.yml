@@ -67,7 +67,7 @@ dependencies:
   # Means we use types from these crates in our public API.
   #
   futures: ^0.3
-  pharos : { version: ^0.5, optional: true }
+  pharos : { version: ^0.6, optional: true }
   tokio  : { version: ^1  , optional: true }
 
 
