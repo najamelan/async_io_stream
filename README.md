@@ -8,8 +8,8 @@
 
 > IntoAsyncRead on steroids
 
-Provides a similar functionality as [`futures-util::IntoAsyncRead`](https://docs.rs/futures/0.3.4/futures/stream/trait.TryStreamExt.html#method.into_async_read). This crate handles both AsyncRead and AsyncWrite for an underlying type
-that implements `Stream` and `Sink`. The stream needs to be a `TryStream` over `I: AsRef<u8>` and `std::io::Error`. The `Sink`
+Provides a similar functionality as [`futures-util::IntoAsyncRead`](https://docs.rs/futures/latest/futures/stream/trait.TryStreamExt.html#method.into_async_read). This crate handles both AsyncRead and AsyncWrite for an underlying type
+that implements `Stream` and `Sink`. The stream needs to be a `TryStream` over `I: AsRef<[u8]>` and `std::io::Error`. The `Sink`
 must be over `I: From< Vec<u8> >` with the same error.
 
 The main other difference is that we will always try to use the complete buffer(s) provided by clients. That is for `poll_read`,
@@ -19,7 +19,7 @@ into account the first buffer.
 
 For the `Sink` all data passed in is made into one item of the `Sink`.
 
-[`AsyncBufRead`](https://docs.rs/futures/0.3.4/futures/io/trait.AsyncBufRead.html) is also implemented, which can be used to
+[`AsyncBufRead`](https://docs.rs/futures/latest/futures/io/trait.AsyncBufRead.html) is also implemented, which can be used to
 avoid a copy of the data when reading.
 
 Care is taken when polling the underlying `Stream` several times, to send a dummy waker so the underlying `Stream` doesn't try to wake up the task when we didn't return `Poll::Pending`. This is, if we already have data to return, we can't return `Poll::Pending`. If the underlying `Stream` returns an error, we will buffer it for the next poll.
@@ -47,14 +47,14 @@ With [cargo yaml](https://gitlab.com/storedbox/cargo-yaml):
 ```yaml
 dependencies:
 
-   async_io_stream: ^0.3
+   async_io_stream: ^0.4
 ```
 
 With Cargo.toml
 ```toml
 [dependencies]
 
-    async_io_stream = "0.3"
+    async_io_stream = "0.4"
 ```
 
 ### Upgrade
@@ -64,7 +64,7 @@ Please check out the [changelog](https://github.com/najamelan/async_io_stream/bl
 
 ### Dependencies
 
-This crate has few dependencies. Cargo will automatically handle it's dependencies for you.
+This crate has few dependencies. Cargo will automatically handle its dependencies for you.
 
 Optionally with the `map_pharos` feature, the `Observable` trait is re-implemented and forwarded to the inner type.
 This allows out of band error handling, as `AsyncRead`/`AsyncWrite` can only return `std::io::Error` and codecs will usually
@@ -76,7 +76,7 @@ When the `tokio_io` feature is enabled, implementation for the traits `AsyncRead
 ### Security
 
 This crate uses `#![ forbid(unsafe_code) ]`. There is no maximum size protection for the buffers. The crate has not been
-fuzz tested as we never interprete any of the data that passes through.
+fuzz tested as we never interpret any of the data that passes through.
 
 
 ## Usage
@@ -109,9 +109,6 @@ API documentation can be found on [docs.rs](https://docs.rs/async_io_stream).
 ## Contributing
 
 Please check out the [contribution guidelines](https://github.com/najamelan/async_io_stream/blob/master/CONTRIBUTING.md).
-
-
-### Testing
 
 
 ### Code of conduct

@@ -11,29 +11,30 @@
 //
 mod common;
 
-use
-{
-	common            :: { *                                              } ,
-	async_io_stream   :: { *                                              } ,
-	futures           :: { *, task::noop_waker                            } ,
-	std               :: { task::{ Poll, Context }, pin::Pin, io::IoSlice } ,
-	pretty_assertions :: { assert_eq                                      } ,
-	assert_matches    :: { assert_matches                                 } ,
+use {
+	common::         { *                   } ,
+	async_io_stream::{ *                   } ,
+	futures::        { *, task::noop_waker } ,
+	std::{
+		task::{ Poll, Context },
+		pin::Pin,
+		io::IoSlice,
+	},
+	pretty_assertions::{ assert_eq      } ,
+	assert_matches::   { assert_matches } ,
 	// log               :: { *                                              } ,
 };
 
 
 fn tester( ra: Vec<ReadyAction>, sa: Vec<SendAction>, fa: Vec<FlushAction>, data: Vec<u8> )
 
-	-> ( IoStream<TestSink, Vec<u8>>, Poll<io::Result<usize>> )
+	-> (IoStream< TestSink, Vec<u8> >, Poll< io::Result<usize> >)
 {
-	let     sink = TestSink::new( ra, sa, fa );
-	let mut wrap = IoStream::new( sink );
-
-	let waker  = noop_waker();
-	let mut cx = Context::from_waker( &waker );
-
-	let out = Pin::new( &mut wrap ).poll_write( &mut cx, &data );
+	let     sink  = TestSink::new( ra, sa, fa );
+	let mut wrap  = IoStream::new( sink );
+	let     waker = noop_waker();
+	let mut cx    = Context::from_waker( &waker );
+	let     out   = Pin::new( &mut wrap ).poll_write( &mut cx, &data );
 
 	(wrap, out)
 }
@@ -43,33 +44,31 @@ fn tester( ra: Vec<ReadyAction>, sa: Vec<SendAction>, fa: Vec<FlushAction>, data
 //
 fn tester_tokio( ra: Vec<ReadyAction>, sa: Vec<SendAction>, fa: Vec<FlushAction>, data: Vec<u8> )
 
-	-> ( IoStream<TestSink, Vec<u8>>, Poll<io::Result<usize>> )
+	-> (IoStream< TestSink, Vec<u8> >, Poll< io::Result<usize> >)
 {
-	let     sink = TestSink::new( ra, sa, fa );
-	let mut wrap = IoStream::new( sink );
-
-	let waker  = noop_waker();
-	let mut cx = Context::from_waker( &waker );
-
-	let out = tokio::io::AsyncWrite::poll_write( Pin::new( &mut wrap ), &mut cx, &data );
+	let     sink  = TestSink::new( ra, sa, fa );
+	let mut wrap  = IoStream::new( sink );
+	let     waker = noop_waker();
+	let mut cx    = Context::from_waker( &waker );
+	let     out   = tokio::io::AsyncWrite::poll_write( Pin::new(&mut wrap), &mut cx, &data );
 
 	(wrap, out)
 }
 
 
+
 // Return pending from poll_ready.
 //
-#[ test ] fn poll_ready_pending()
+#[ test ]
+//
+fn poll_ready_pending()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Pending ];
-	let sa = vec![ SendAction::Ok       ];
-	let fa = vec![ FlushAction::Ok      ];
-
-	let data = vec![ 1, 1 ];
-
-	let (wrap, out) = tester( ra, sa, fa, data );
+	let ra          = vec![ ReadyAction::Pending    ] ;
+	let sa          = vec![ SendAction::Ok          ] ;
+	let fa          = vec![ FlushAction::Ok         ] ;
+	let data        = vec![ 1                   , 1 ] ;
+	let (wrap, out) = tester( ra, sa, fa, data )      ;
 
 	assert_matches!( out, Poll::Pending );
 
@@ -80,21 +79,20 @@ fn tester_tokio( ra: Vec<ReadyAction>, sa: Vec<SendAction>, fa: Vec<FlushAction>
 }
 
 
+
 // Return pending from poll_ready.
 //
 #[ cfg( feature = "tokio_io" ) ]
+#[ test ]
 //
-#[ test ] fn poll_ready_pending_tokio()
+fn poll_ready_pending_tokio()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Pending ];
-	let sa = vec![ SendAction::Ok       ];
-	let fa = vec![ FlushAction::Ok      ];
-
-	let data = vec![ 1, 1 ];
-
-	let (wrap, out) = tester_tokio( ra, sa, fa, data );
+	let ra          = vec![ ReadyAction::Pending    ]  ;
+	let sa          = vec![ SendAction::Ok          ]  ;
+	let fa          = vec![ FlushAction::Ok         ]  ;
+	let data        = vec![ 1                   , 1 ]  ;
+	let (wrap, out) = tester_tokio( ra, sa, fa, data ) ;
 
 	assert_matches!( out, Poll::Pending );
 
@@ -105,19 +103,19 @@ fn tester_tokio( ra: Vec<ReadyAction>, sa: Vec<SendAction>, fa: Vec<FlushAction>
 }
 
 
+
 // Return errors from poll_ready.
 //
-#[ test ] fn poll_ready_error()
+#[ test ]
+//
+fn poll_ready_error()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Error( io::ErrorKind::NotConnected ) ];
-	let sa = vec![ SendAction::Ok                                    ];
-	let fa = vec![ FlushAction::Ok                                   ];
-
-	let data = vec![ 1, 1 ];
-
-	let (wrap, out) = tester( ra, sa, fa, data );
+	let ra          = vec![ ReadyAction::Error( io::ErrorKind::NotConnected ) ];
+	let sa          = vec![ SendAction::Ok                                    ];
+	let fa          = vec![ FlushAction::Ok                                   ];
+	let data        = vec![1, 1]                 ;
+	let (wrap, out) = tester( ra, sa, fa, data ) ;
 
 	assert_matches!( out, Poll::Ready( Err(e) ) => assert_eq!( e.kind(), io::ErrorKind::NotConnected ) );
 
@@ -128,21 +126,20 @@ fn tester_tokio( ra: Vec<ReadyAction>, sa: Vec<SendAction>, fa: Vec<FlushAction>
 }
 
 
+
 // Return errors from poll_ready.
 //
 #[ cfg( feature = "tokio_io" ) ]
+#[ test ]
 //
-#[ test ] fn poll_ready_error_tokio()
+fn poll_ready_error_tokio()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Error( io::ErrorKind::NotConnected ) ];
-	let sa = vec![ SendAction::Ok                                    ];
-	let fa = vec![ FlushAction::Ok                                   ];
-
-	let data = vec![ 1, 1 ];
-
-	let (wrap, out) = tester_tokio( ra, sa, fa, data );
+	let ra          = vec![ ReadyAction::Error( io::ErrorKind::NotConnected ) ];
+	let sa          = vec![ SendAction::Ok                                    ];
+	let fa          = vec![ FlushAction::Ok                                   ];
+	let data        = vec![1, 1]                       ;
+	let (wrap, out) = tester_tokio( ra, sa, fa, data ) ;
 
 	assert_matches!( out, Poll::Ready( Err(e) ) => assert_eq!( e.kind(), io::ErrorKind::NotConnected ) );
 
@@ -153,69 +150,68 @@ fn tester_tokio( ra: Vec<ReadyAction>, sa: Vec<SendAction>, fa: Vec<FlushAction>
 }
 
 
+
 // Normal use case, 2 buffers to one write.
 //
-#[ test ] fn normal_use()
+#[ test ]
+//
+fn normal_use()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Ok ];
-	let sa = vec![ SendAction::Ok  ];
-	let fa = vec![ FlushAction::Ok ];
-
-	let data = vec![ 1, 1 ];
-
+	let ra          = vec![ ReadyAction::Ok    ];
+	let sa          = vec![ SendAction::Ok     ];
+	let fa          = vec![ FlushAction::Ok    ];
+	let data        = vec![ 1              , 1 ];
 	let (wrap, out) = tester( ra, sa, fa, data );
 
 	assert_matches!( out, Poll::Ready( Ok(n) ) => assert_eq!( n, 2 ) );
 
-	assert_eq!( wrap.inner().poll_ready , 1            );
-	assert_eq!( wrap.inner().start_send , 1            );
-	assert_eq!( wrap.inner().poll_flush , 1            );
-	assert_eq!( wrap.inner().items.len(), 1            );
-	assert_eq!( wrap.inner().items[0]   , vec![ 1, 1 ] );
+	assert_eq!( wrap.inner().poll_ready , 1          );
+	assert_eq!( wrap.inner().start_send , 1          );
+	assert_eq!( wrap.inner().poll_flush , 1          );
+	assert_eq!( wrap.inner().items.len(), 1          );
+	assert_eq!( wrap.inner().items[0]   , vec![1, 1] );
 }
+
 
 
 // Normal use case, 2 buffers to one write.
 //
 #[ cfg( feature = "tokio_io" ) ]
+#[ test ]
 //
-#[ test ] fn normal_use_tokio()
+fn normal_use_tokio()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Ok ];
-	let sa = vec![ SendAction::Ok  ];
-	let fa = vec![ FlushAction::Ok ];
-
-	let data = vec![ 1, 1 ];
-
-	let (wrap, out) = tester_tokio( ra, sa, fa, data );
+	let ra          = vec![ ReadyAction::Ok    ]       ;
+	let sa          = vec![ SendAction::Ok     ]       ;
+	let fa          = vec![ FlushAction::Ok    ]       ;
+	let data        = vec![ 1              , 1 ]       ;
+	let (wrap, out) = tester_tokio( ra, sa, fa, data ) ;
 
 	assert_matches!( out, Poll::Ready( Ok(n) ) => assert_eq!( n, 2 ) );
 
-	assert_eq!( wrap.inner().poll_ready , 1            );
-	assert_eq!( wrap.inner().start_send , 1            );
-	assert_eq!( wrap.inner().poll_flush , 1            );
-	assert_eq!( wrap.inner().items.len(), 1            );
-	assert_eq!( wrap.inner().items[0]   , vec![ 1, 1 ] );
+	assert_eq!( wrap.inner().poll_ready , 1          );
+	assert_eq!( wrap.inner().start_send , 1          );
+	assert_eq!( wrap.inner().poll_flush , 1          );
+	assert_eq!( wrap.inner().items.len(), 1          );
+	assert_eq!( wrap.inner().items[0]   , vec![1, 1] );
 }
+
 
 
 // Return errors from start_send.
 //
-#[ test ] fn send_error()
+#[ test ]
+//
+fn send_error()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Ok                                  ];
-	let sa = vec![ SendAction::Error( io::ErrorKind::NotConnected ) ];
-	let fa = vec![ FlushAction::Ok                                  ];
-
-	let data = vec![ 1, 1 ];
-
-	let (wrap, out) = tester( ra, sa, fa, data );
+	let ra          = vec![ ReadyAction::Ok                                  ];
+	let sa          = vec![ SendAction::Error( io::ErrorKind::NotConnected ) ];
+	let fa          = vec![ FlushAction::Ok                                  ];
+	let data        = vec![1, 1]                 ;
+	let (wrap, out) = tester( ra, sa, fa, data ) ;
 
 	assert_matches!( out, Poll::Ready( Err(e) ) => assert_eq!( e.kind(), io::ErrorKind::NotConnected ) );
 
@@ -230,18 +226,16 @@ fn tester_tokio( ra: Vec<ReadyAction>, sa: Vec<SendAction>, fa: Vec<FlushAction>
 // Return errors from start_send.
 //
 #[ cfg( feature = "tokio_io" ) ]
+#[ test ]
 //
-#[ test ] fn send_error_tokio()
+fn send_error_tokio()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Ok                                  ];
-	let sa = vec![ SendAction::Error( io::ErrorKind::NotConnected ) ];
-	let fa = vec![ FlushAction::Ok                                  ];
-
-	let data = vec![ 1, 1 ];
-
-	let (wrap, out) = tester_tokio( ra, sa, fa, data );
+	let ra          = vec![ ReadyAction::Ok                                  ];
+	let sa          = vec![ SendAction::Error( io::ErrorKind::NotConnected ) ];
+	let fa          = vec![ FlushAction::Ok                                  ];
+	let data        = vec![1, 1]                       ;
+	let (wrap, out) = tester_tokio( ra, sa, fa, data ) ;
 
 	assert_matches!( out, Poll::Ready( Err(e) ) => assert_eq!( e.kind(), io::ErrorKind::NotConnected ) );
 
@@ -252,131 +246,123 @@ fn tester_tokio( ra: Vec<ReadyAction>, sa: Vec<SendAction>, fa: Vec<FlushAction>
 }
 
 
+
 // Return errors from flush on next poll_write.
 //
-#[ test ] fn flush_error_return_from_poll_write()
+#[ test ]
+//
+fn flush_error_return_from_poll_write()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Ok                                   ];
-	let sa = vec![ SendAction::Ok                                    ];
-	let fa = vec![ FlushAction::Error( io::ErrorKind::NotConnected ) ];
-
-	let data = vec![ 1, 1 ];
-
-	let (mut wrap, out) = tester( ra, sa, fa, data );
+	let ra              = vec![ ReadyAction::Ok                                   ];
+	let sa              = vec![ SendAction::Ok                                    ];
+	let fa              = vec![ FlushAction::Error( io::ErrorKind::NotConnected ) ];
+	let data            = vec![1, 1]                 ;
+	let (mut wrap, out) = tester( ra, sa, fa, data ) ;
 
 	assert_matches!( out, Poll::Ready( Ok(n) ) => assert_eq!( n, 2 ) );
 
-	assert_eq!( wrap.inner().poll_ready , 1            );
-	assert_eq!( wrap.inner().start_send , 1            );
-	assert_eq!( wrap.inner().poll_flush , 1            );
-	assert_eq!( wrap.inner().items.len(), 1            );
-	assert_eq!( wrap.inner().items[0]   , vec![ 1, 1 ] );
+	assert_eq!( wrap.inner().poll_ready , 1          );
+	assert_eq!( wrap.inner().start_send , 1          );
+	assert_eq!( wrap.inner().poll_flush , 1          );
+	assert_eq!( wrap.inner().items.len(), 1          );
+	assert_eq!( wrap.inner().items[0]   , vec![1, 1] );
 
-	let waker  = noop_waker();
-	let mut cx = Context::from_waker( &waker );
-
-	let out = Pin::new( &mut wrap ).poll_write( &mut cx, &[ 1 ] );
+	let     waker = noop_waker();
+	let mut cx    = Context::from_waker( &waker );
+	let     out   = Pin::new( &mut wrap ).poll_write( &mut cx, &[1] );
 
 	assert_matches!( out, Poll::Ready( Err(e) ) => assert_eq!( e.kind(), io::ErrorKind::NotConnected ) );
 }
+
 
 
 // Return errors from flush on next poll_write.
 //
 #[ cfg( feature = "tokio_io" ) ]
+#[ test ]
 //
-#[ test ] fn flush_error_return_from_poll_write_tokio()
+fn flush_error_return_from_poll_write_tokio()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Ok                                   ];
-	let sa = vec![ SendAction::Ok                                    ];
-	let fa = vec![ FlushAction::Error( io::ErrorKind::NotConnected ) ];
-
-	let data = vec![ 1, 1 ];
-
-	let (mut wrap, out) = tester_tokio( ra, sa, fa, data );
+	let ra              = vec![ ReadyAction::Ok                                   ];
+	let sa              = vec![ SendAction::Ok                                    ];
+	let fa              = vec![ FlushAction::Error( io::ErrorKind::NotConnected ) ];
+	let data            = vec![1, 1]                       ;
+	let (mut wrap, out) = tester_tokio( ra, sa, fa, data ) ;
 
 	assert_matches!( out, Poll::Ready( Ok(n) ) => assert_eq!( n, 2 ) );
 
-	assert_eq!( wrap.inner().poll_ready , 1            );
-	assert_eq!( wrap.inner().start_send , 1            );
-	assert_eq!( wrap.inner().poll_flush , 1            );
-	assert_eq!( wrap.inner().items.len(), 1            );
-	assert_eq!( wrap.inner().items[0]   , vec![ 1, 1 ] );
+	assert_eq!( wrap.inner().poll_ready , 1          );
+	assert_eq!( wrap.inner().start_send , 1          );
+	assert_eq!( wrap.inner().poll_flush , 1          );
+	assert_eq!( wrap.inner().items.len(), 1          );
+	assert_eq!( wrap.inner().items[0]   , vec![1, 1] );
 
-	let waker  = noop_waker();
-	let mut cx = Context::from_waker( &waker );
-
-	let out = Pin::new( &mut wrap ).poll_write( &mut cx, &[ 1 ] );
+	let     waker = noop_waker();
+	let mut cx    = Context::from_waker( &waker );
+	let     out   = Pin::new( &mut wrap ).poll_write( &mut cx, &[1] );
 
 	assert_matches!( out, Poll::Ready( Err(e) ) => assert_eq!( e.kind(), io::ErrorKind::NotConnected ) );
 }
+
 
 
 // Return errors from flush on next poll_write_vectored.
 //
-#[ test ] fn flush_error_return_from_poll_write_vectored()
+#[ test ]
+//
+fn flush_error_return_from_poll_write_vectored()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Ok                                   ];
-	let sa = vec![ SendAction::Ok                                    ];
-	let fa = vec![ FlushAction::Error( io::ErrorKind::NotConnected ) ];
-
-	let data = vec![ 1, 1 ];
-
-	let (mut wrap, out) = tester( ra, sa, fa, data );
+	let ra              = vec![ ReadyAction::Ok                                   ];
+	let sa              = vec![ SendAction::Ok                                    ];
+	let fa              = vec![ FlushAction::Error( io::ErrorKind::NotConnected ) ];
+	let data            = vec![1, 1]                 ;
+	let (mut wrap, out) = tester( ra, sa, fa, data ) ;
 
 	assert_matches!( out, Poll::Ready( Ok(n) ) => assert_eq!( n, 2 ) );
 
-	assert_eq!( wrap.inner().poll_ready , 1            );
-	assert_eq!( wrap.inner().start_send , 1            );
-	assert_eq!( wrap.inner().poll_flush , 1            );
-	assert_eq!( wrap.inner().items.len(), 1            );
-	assert_eq!( wrap.inner().items[0]   , vec![ 1, 1 ] );
+	assert_eq!( wrap.inner().poll_ready , 1          );
+	assert_eq!( wrap.inner().start_send , 1          );
+	assert_eq!( wrap.inner().poll_flush , 1          );
+	assert_eq!( wrap.inner().items.len(), 1          );
+	assert_eq!( wrap.inner().items[0]   , vec![1, 1] );
 
-	let waker  = noop_waker();
-	let mut cx = Context::from_waker( &waker );
-
-	let out = Pin::new( &mut wrap ).poll_write_vectored( &mut cx, &[ IoSlice::new( &[] ) ] );
+	let     waker = noop_waker();
+	let mut cx    = Context::from_waker( &waker );
+	let     out   = Pin::new( &mut wrap ).poll_write_vectored( &mut cx, &[IoSlice::new( &[] )] );
 
 	assert_matches!( out, Poll::Ready( Err(e) ) => assert_eq!( e.kind(), io::ErrorKind::NotConnected ) );
 }
+
 
 
 // Return errors from flush on next poll_write_vectored.
 //
 #[ cfg( feature = "tokio_io" ) ]
+#[ test ]
 //
-#[ test ] fn flush_error_return_from_poll_write_vectored_tokio()
+fn flush_error_return_from_poll_write_vectored_tokio()
 {
 	// flexi_logger::Logger::with_str( "trace" ).start().expect( "flexi_logger");
-
-	let ra = vec![ ReadyAction::Ok                                   ];
-	let sa = vec![ SendAction::Ok                                    ];
-	let fa = vec![ FlushAction::Error( io::ErrorKind::NotConnected ) ];
-
-	let data = vec![ 1, 1 ];
-
-	let (mut wrap, out) = tester_tokio( ra, sa, fa, data );
+	let ra              = vec![ ReadyAction::Ok                                   ];
+	let sa              = vec![ SendAction::Ok                                    ];
+	let fa              = vec![ FlushAction::Error( io::ErrorKind::NotConnected ) ];
+	let data            = vec![1, 1]                       ;
+	let (mut wrap, out) = tester_tokio( ra, sa, fa, data ) ;
 
 	assert_matches!( out, Poll::Ready( Ok(n) ) => assert_eq!( n, 2 ) );
 
-	assert_eq!( wrap.inner().poll_ready , 1            );
-	assert_eq!( wrap.inner().start_send , 1            );
-	assert_eq!( wrap.inner().poll_flush , 1            );
-	assert_eq!( wrap.inner().items.len(), 1            );
-	assert_eq!( wrap.inner().items[0]   , vec![ 1, 1 ] );
+	assert_eq!( wrap.inner().poll_ready , 1          );
+	assert_eq!( wrap.inner().start_send , 1          );
+	assert_eq!( wrap.inner().poll_flush , 1          );
+	assert_eq!( wrap.inner().items.len(), 1          );
+	assert_eq!( wrap.inner().items[0]   , vec![1, 1] );
 
-	let waker  = noop_waker();
-	let mut cx = Context::from_waker( &waker );
-
-	let out = Pin::new( &mut wrap ).poll_write_vectored( &mut cx, &[ IoSlice::new( &[] ) ] );
+	let     waker = noop_waker();
+	let mut cx    = Context::from_waker( &waker );
+	let     out   = Pin::new( &mut wrap ).poll_write_vectored( &mut cx, &[IoSlice::new( &[] )] );
 
 	assert_matches!( out, Poll::Ready( Err(e) ) => assert_eq!( e.kind(), io::ErrorKind::NotConnected ) );
 }
-
-
