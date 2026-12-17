@@ -22,6 +22,8 @@
 
 ### Fixed
 
+  - `AsyncBufRead::poll_fill_buf` panicked with `unreachable!()` when the stream yielded an empty
+    chunk (eg. an empty websocket message). Empty chunks are now skipped, like `poll_read` does.
   - README: outdated links, the stream items need `AsRef<[u8]>`, typos.
 
 

@@ -312,3 +312,17 @@ fn pending()
 
 	tester( actions, read_out, expect, 2 );
 }
+
+
+// The stream yields an empty chunk. Returning Ok(0) for it would signal the end of the stream.
+//
+#[ test ]
+//
+fn empty_chunk()
+{
+	let actions  = vec![ Vec::new().into(), vec![1, 1].into() ];
+	let expect   = vec![ vec![1, 1]                           ];
+	let read_out = vec![ Output::Read(2)                      ];
+
+	tester( actions, read_out, expect, 2 );
+}

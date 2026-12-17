@@ -672,7 +672,9 @@ impl<St, I> AsyncBufRead for IoStream<St, I>
 {
 	fn poll_fill_buf( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< io::Result<&[u8]> >
 	{
-		if self.state.is_none()
+		// Skip empty chunks: returning an empty buffer means the end of the stream.
+		//
+		while self.state.is_none()
 		{
 			match ready!( Pin::new(&mut self.inner).try_poll_next(cx) )
 			{
@@ -723,6 +725,8 @@ impl<St, I> AsyncBufRead for IoStream<St, I>
 				unreachable!();
 			}
 
+			// The loop above only ends when we have a state.
+			//
 			None => unreachable!()
 		}
 	}

@@ -6,6 +6,7 @@
 //   ✔ at the end of the stream an empty buffer is returned.
 //   ✔ errors must be returned
 //   ✔ pending must be returned
+//   ✔ empty chunks from the stream are skipped
 //
 // - create different situations of consume:
 //   ✔ consume 0
@@ -179,6 +180,20 @@ fn bufread_pending()
 	let actions = vec![ Action::Pending, vec![4, 5, 6].into()    ];
 	let consume = vec![ 0              , 3                   , 0 ];
 	let expect  = vec![Output::Pending, Output::Data( vec![4, 5, 6] ), Output::Data( vec![] )] ;
+
+	tester( actions, expect, consume, 3 );
+}
+
+
+// The stream yields an empty chunk, it must be skipped instead of returned as end of stream.
+//
+#[ test ]
+//
+fn bufread_empty_chunk()
+{
+	let actions = vec![ Vec::new().into(), vec![4, 5, 6].into() ]             ;
+	let consume = vec![ 3                , 0                    ]             ;
+	let expect  = vec![Output::Data( vec![4, 5, 6] ), Output::Data( vec![] )] ;
 
 	tester( actions, expect, consume, 3 );
 }
