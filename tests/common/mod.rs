@@ -71,7 +71,7 @@ impl Stream for TestStream
 
 		if let Some( action ) = self.actions.pop_front()
 		{
-			trace!( "poll_next with: {:?}", &action );
+			trace!( "poll_next with: {:?}", action );
 
 			match action
 			{

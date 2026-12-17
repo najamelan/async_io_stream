@@ -330,7 +330,7 @@ impl<St, I> IoStream<St, I> where St: Unpin
 
 
 
-	fn poll_write_impl<'a>( mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &'a [u8] ) -> Poll< io::Result<usize> >
+	fn poll_write_impl( mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8] ) -> Poll< io::Result<usize> >
 
 		where St: Sink<I, Error = io::Error> ,
 		      I : From< Vec<u8> >            ,
