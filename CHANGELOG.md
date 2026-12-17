@@ -3,12 +3,31 @@
 
 ## [Unreleased]
 
-[Unreleased]: https://github.com/najamelan/async_io_stream/compare/0.3.3...dev
+[Unreleased]: https://github.com/najamelan/async_io_stream/compare/0.4.0...dev
 
 
-## [0.3.3]
+## [0.4.0] - 2026-12-17
 
-[Unreleased]: https://github.com/najamelan/async_io_stream/compare/0.3.2...0.3.3
+[0.4.0]: https://github.com/najamelan/async_io_stream/compare/0.3.3...0.4.0
+
+### Updated
+
+  - **BREAKING CHANGE**: pharos 0.6. `Observable::observe` is no longer async in pharos 0.6, and
+    `ObservableLocal` is removed, so `IoStream` with the `map_pharos` feature now only implements
+    `Observable`, forwarding to the inner stream. It only requires the inner stream to implement
+    `Observable`, the extra bounds were only needed for the future. See the
+    [pharos changelog](https://github.com/najamelan/pharos/blob/master/CHANGELOG.md) for why `observe`
+    is sync now.
+  - Rust edition 2024. This requires Rust 1.85.
+
+### Fixed
+
+  - README: outdated links, the stream items need `AsRef<[u8]>`, typos.
+
+
+## [0.3.3] - 2021-11-01
+
+[0.3.3]: https://github.com/najamelan/async_io_stream/compare/0.3.2...0.3.3
 
 ### Fixed
 
