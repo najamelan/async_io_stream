@@ -3,7 +3,12 @@
 
 ## [Unreleased]
 
-[Unreleased]: https://github.com/najamelan/async_io_stream/compare/0.4.0...dev
+[Unreleased]: https://github.com/najamelan/async_io_stream/compare/0.4.1...dev
+
+
+## [0.4.1] - 2026-12-18
+
+[0.4.1]: https://github.com/najamelan/async_io_stream/compare/0.4.0...0.4.1
 
 ### Fixed
 
