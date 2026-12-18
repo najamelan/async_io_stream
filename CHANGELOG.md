@@ -5,6 +5,15 @@
 
 [Unreleased]: https://github.com/najamelan/async_io_stream/compare/0.4.0...dev
 
+### Fixed
+
+  - When the flush after a write returned `Pending` (eg. the TCP send buffer was full), `IoStream` ignored it and
+    kept taking new data, so the sink's buffer could grow without limit, and the data could stay there. Now the next
+    write finishes that flush first, and returns `Pending` without taking new data until the sink has flushed.
+  - Docs: the code said that flushing after each write makes `IoStream` safe to use with `futures::io::copy_buf`,
+    which only flushes at the end. That's not true when that flush returns `Pending`: the README now explains when
+    callers have to flush, and why tokio's copy works where `futures::io::copy_buf` can deadlock.
+
 
 ## [0.4.0] - 2026-12-17
 

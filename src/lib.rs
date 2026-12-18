@@ -62,6 +62,11 @@ pub struct IoStream<St, I> where St: Unpin
 	inner    : St                     ,
 	state    : Option< ReadState<I> > ,
 	write_err: Option< io::Error    > ,
+
+	// The flush after the last write returned pending: the next write has to finish it before taking new data.
+	// See `poll_flush_previous`.
+	//
+	unflushed: bool,
 }
 
 
@@ -74,7 +79,13 @@ impl<St, I> IoStream<St, I> where St: Unpin
 	//
 	pub fn new( inner: St ) -> Self
 	{
-		Self { inner, state: None, write_err: None }
+		Self
+		{
+			inner            ,
+			state    : None  ,
+			write_err: None  ,
+			unflushed: false ,
+		}
 	}
 
 
@@ -342,6 +353,10 @@ impl<St, I> IoStream<St, I> where St: Unpin
 		}
 
 
+		// Don't take new data while the previous data isn't flushed.
+		//
+		ready!( self.as_mut().poll_flush_previous(cx) )?;
+
 		// Must call this before start_send
 		//
 		let res = ready!( Pin::new(&mut self.inner).poll_ready(cx) );
@@ -357,34 +372,9 @@ impl<St, I> IoStream<St, I> where St: Unpin
 		{
 			Ok(_) =>
 			{
-				// Client code like futures-codec and tokio-codec turn a flush on their sink in a poll_write here.
-				// Combinators like CopyBufInto will only call flush after their entire input
-				// stream is exhausted. This is a problem if the source temporarily goes dry.
-				// We actually don't buffer here, but always create an entire websocket message from the
-				// buffer we get in poll_write, so there is no reason not to flush here.
-				// This means the burden is on the caller to call with a buffer of sufficient size
-				// to avoid perf problems, but there is BufReader and BufWriter in the futures library to
-				// help with that if necessary.
+				// Try to send the data right away. See `poll_flush_previous` for why, and why this isn't enough.
 				//
-				// We will ignore the Pending return from the flush, since we took the data and
-				// must return how many bytes we took. The client should not try to send this data again.
-				// This does mean there might be a spurious wakeup, TODO: we should test that.
-				// We could supply a dummy context to avoid the wakup.
-				//
-				// So, flush!
-				//
-				let     waker   = noop_waker();
-				let mut context = Context::from_waker( &waker );
-
-
-				match Pin::new( &mut self.inner ).poll_flush( &mut context )
-				{
-					Poll::Pending         | // ignore
-					Poll::Ready( Ok(_) ) => {}
-
-					Poll::Ready( Err(e)) => self.write_err = e.into()
-				}
-
+				self.flush_eagerly();
 
 				Poll::Ready( Ok(buf.len()) )
 			}
@@ -408,6 +398,10 @@ impl<St, I> IoStream<St, I> where St: Unpin
 			return Poll::Ready( Err(e) );
 		}
 
+
+		// Don't take new data while the previous data isn't flushed.
+		//
+		ready!( self.as_mut().poll_flush_previous(cx) )?;
 
 		// Must call this before start_send
 		//
@@ -442,34 +436,9 @@ impl<St, I> IoStream<St, I> where St: Unpin
 		{
 			Ok(_) =>
 			{
-				// Client code like futures-codec and tokio-codec turn a flush on their sink in a poll_write here.
-				// Combinators like CopyBufInto will only call flush after their entire input
-				// stream is exhausted. This is a problem if the source temporarily goes dry.
-				// We actually don't buffer here, but always create an entire websocket message from the
-				// buffer we get in poll_write, so there is no reason not to flush here.
-				// This means the burden is on the caller to call with a buffer of sufficient size
-				// to avoid perf problems, but there is BufReader and BufWriter in the futures library to
-				// help with that if necessary.
+				// Try to send the data right away. See `poll_flush_previous` for why, and why this isn't enough.
 				//
-				// We will ignore the Pending return from the flush, since we took the data and
-				// must return how many bytes we took. The client should not try to send this data again.
-				// This does mean there might be a spurious wakeup, TODO: we should test that.
-				// We could supply a dummy context to avoid the wakup.
-				//
-				// So, flush!
-				//
-				let     waker   = noop_waker();
-				let mut context = Context::from_waker( &waker );
-
-
-				match Pin::new( &mut self.inner ).poll_flush( &mut context )
-				{
-					Poll::Pending         | // ignore
-					Poll::Ready( Ok(_) ) => {}
-
-					Poll::Ready( Err(e)) => self.write_err = e.into()
-				}
-
+				self.flush_eagerly();
 
 				Poll::Ready( Ok(wrote) )
 			}
@@ -480,16 +449,73 @@ impl<St, I> IoStream<St, I> where St: Unpin
 
 
 
+	// Flush after start_send, without waiting for it: we took the data, so poll_write has to return Ready with the
+	// number of bytes. The noop waker avoids a wake up for a task that didn't get Pending. If the sink can't flush
+	// everything now, remember it, so the next write finishes the flush first.
+	//
+	fn flush_eagerly( &mut self ) where St: Sink<I, Error = io::Error>
+	{
+		let     waker   = noop_waker();
+		let mut context = Context::from_waker( &waker );
+
+		match Pin::new( &mut self.inner ).poll_flush( &mut context )
+		{
+			Poll::Pending         => self.unflushed = true     ,
+			Poll::Ready( Ok(_)  ) => self.unflushed = false    ,
+			Poll::Ready( Err(e) ) => self.write_err = e.into() ,
+		}
+	}
+
+
+	// Finish the flush that was left pending after the previous write, before taking new data.
+	//
+	// The sink underneath can buffer: eg. tungstenite keeps websocket frames in a buffer until flushed. So
+	// `poll_write` flushes right after each write (`flush_eagerly`), because many callers only flush at the very
+	// end. futures' `copy_buf` for example only calls `poll_flush` when its reader reaches EOF.
+	//
+	// That flush can return Pending, eg. when the TCP send buffer is full. `poll_write` has already given the data
+	// to the sink by then, so it must report the bytes as written: returning Pending would tell the caller nothing
+	// was taken, and it would send the same data again.
+	//
+	// What we can do is not take more data until that flush is done: the next `poll_write` returns Pending
+	// (having taken nothing) until the sink has flushed. That's how `TcpStream` behaves when the kernel buffer is
+	// full, and it keeps the sink's buffer from growing without limit.
+	//
+	// It can't guarantee anything for the last write: if its flush finds the send buffer full, and the caller
+	// doesn't write again or call `poll_flush`, that data stays in the sink's buffer for ever. Eg. futures'
+	// `copy_buf` from the read half to the write half of the same connection (an echo) can deadlock: the peer waits
+	// for the end of the echo, while `copy_buf` waits for the peer to send more before it writes or flushes again.
+	// As with any `AsyncWrite` that buffers (like `BufWriter`), the caller has to flush. tokio's `copy` (since
+	// tokio 1.10) and `copy_buf` (since 1.54) do so when the reader has nothing ready, futures' `copy_buf` doesn't.
+	// See the README.
+	//
+	fn poll_flush_previous( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< io::Result<()> >
+
+		where St: Sink<I, Error = io::Error>
+
+	{
+		if !self.unflushed
+		{
+			return Poll::Ready( Ok(()) );
+		}
+
+
+		let res = ready!( Pin::new(&mut self.inner).poll_flush(cx) );
+
+		self.unflushed = false;
+		Poll::Ready(res)
+	}
+
+
 	fn poll_flush_impl( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< io::Result<()> >
 
 		where St: Sink<I, Error = io::Error>
 
 	{
-		match ready!( Pin::new(&mut self.inner).poll_flush(cx) )
-		{
-			Ok(_)  => Poll::Ready( Ok(()) ) ,
-			Err(e) => Poll::Ready( Err(e) ) ,
-		}
+		let res = ready!( Pin::new(&mut self.inner).poll_flush(cx) );
+
+		self.unflushed = false;
+		Poll::Ready(res)
 	}
 
 
@@ -498,7 +524,10 @@ impl<St, I> IoStream<St, I> where St: Unpin
 		where St: Sink<I, Error = io::Error>
 
 	{
-		ready!( Pin::new(&mut self.inner).poll_close(cx) ).into()
+		let res = ready!( Pin::new(&mut self.inner).poll_close(cx) );
+
+		self.unflushed = false;
+		Poll::Ready(res)
 	}
 }
 
