@@ -7,6 +7,10 @@
 // ✔ return errors from poll_ready and start_send
 // ✔ return error from poll_flush on next call
 // ✔ return error from poll_flush on next call to poll_write_vectored
+// ✔ when the flush after a write returns pending, the next write finishes it before taking new data, and returns
+//   pending without taking anything while the sink can't flush (also for vectored writes and tokio).
+// ✔ an error from finishing that flush is returned without taking new data.
+// ✔ poll_flush finishes it, so the next write doesn't flush first.
 // - don't wake up waker from sink
 //
 mod common;
@@ -365,4 +369,166 @@ fn flush_error_return_from_poll_write_vectored_tokio()
 	let     out   = Pin::new( &mut wrap ).poll_write_vectored( &mut cx, &[IoSlice::new( &[] )] );
 
 	assert_matches!( out, Poll::Ready( Err(e) ) => assert_eq!( e.kind(), io::ErrorKind::NotConnected ) );
+}
+
+
+
+fn write( wrap: &mut IoStream< TestSink, Vec<u8> >, data: &[u8] ) -> Poll< io::Result<usize> >
+{
+	let     waker = noop_waker();
+	let mut cx    = Context::from_waker( &waker );
+
+	Pin::new( wrap ).poll_write( &mut cx, data )
+}
+
+
+
+// The flush after the first write returns pending, eg. because the TCP send buffer is full. The next write
+// mustn't take new data before that flush is done.
+//
+#[ test ]
+//
+fn pending_flush_finished_before_next_write()
+{
+	let ra = vec![ ReadyAction::Ok, ReadyAction::Ok ];
+	let sa = vec![ SendAction::Ok , SendAction::Ok  ];
+	let fa = vec!
+	[
+		FlushAction::Pending,
+		FlushAction::Pending,
+		FlushAction::Ok,
+		FlushAction::Ok,
+	];
+	let mut wrap = IoStream::new( TestSink::new(ra, sa, fa) );
+
+	// The data is taken, even though the flush is pending.
+	//
+	assert_matches!( write(&mut wrap, &[1, 1]), Poll::Ready(Ok(2)) );
+
+	assert_eq!( wrap.inner().poll_flush, 1 );
+
+	// The flush is still pending: take nothing.
+	//
+	assert_matches!( write(&mut wrap, &[2]), Poll::Pending );
+
+	assert_eq!( wrap.inner().poll_flush, 2 );
+	assert_eq!( wrap.inner().poll_ready, 1 );
+	assert_eq!( wrap.inner().start_send, 1 );
+
+	// The flush finishes, then the new data is taken and flushed.
+	//
+	assert_matches!( write(&mut wrap, &[2]), Poll::Ready(Ok(1)) );
+
+	assert_eq!( wrap.inner().poll_flush, 4                         );
+	assert_eq!( wrap.inner().poll_ready, 2                         );
+	assert_eq!( wrap.inner().items     , vec![vec![1, 1], vec![2]] );
+}
+
+
+
+#[ cfg( feature = "tokio_io" ) ]
+#[ test ]
+//
+fn pending_flush_finished_before_next_write_tokio()
+{
+	let ra = vec![ ReadyAction::Ok, ReadyAction::Ok ];
+	let sa = vec![ SendAction::Ok , SendAction::Ok  ];
+	let fa = vec!
+	[
+		FlushAction::Pending,
+		FlushAction::Pending,
+		FlushAction::Ok,
+		FlushAction::Ok,
+	];
+	let mut wrap  = IoStream::new( TestSink::new(ra, sa, fa) );
+	let     waker = noop_waker();
+	let mut cx    = Context::from_waker( &waker );
+	let mut write = |data: &[u8]| tokio::io::AsyncWrite::poll_write( Pin::new(&mut wrap), &mut cx, data );
+
+	assert_matches!( write(&[ 1, 1 ]), Poll::Ready(Ok(2)) );
+	assert_matches!( write(&[ 2    ]), Poll::Pending      );
+	assert_matches!( write(&[ 2    ]), Poll::Ready(Ok(1)) );
+
+	assert_eq!( wrap.inner().poll_flush, 4                         );
+	assert_eq!( wrap.inner().start_send, 2                         );
+	assert_eq!( wrap.inner().items     , vec![vec![1, 1], vec![2]] );
+}
+
+
+
+#[ test ]
+//
+fn pending_flush_finished_before_next_write_vectored()
+{
+	let ra = vec![ ReadyAction::Ok, ReadyAction::Ok ];
+	let sa = vec![ SendAction::Ok , SendAction::Ok  ];
+	let fa = vec!
+	[
+		FlushAction::Pending,
+		FlushAction::Pending,
+		FlushAction::Ok,
+		FlushAction::Ok,
+	];
+	let mut wrap  = IoStream::new( TestSink::new(ra, sa, fa) );
+	let     waker = noop_waker();
+	let mut cx    = Context::from_waker( &waker );
+	let mut write = |data: &[u8]| Pin::new( &mut wrap ).poll_write_vectored( &mut cx, &[IoSlice::new( data )] );
+
+	assert_matches!( write(&[ 1, 1 ]), Poll::Ready(Ok(2)) );
+	assert_matches!( write(&[ 2    ]), Poll::Pending      );
+	assert_matches!( write(&[ 2    ]), Poll::Ready(Ok(1)) );
+
+	assert_eq!( wrap.inner().poll_flush, 4                         );
+	assert_eq!( wrap.inner().start_send, 2                         );
+	assert_eq!( wrap.inner().items     , vec![vec![1, 1], vec![2]] );
+}
+
+
+
+// If finishing the flush fails, return the error and don't take the data.
+//
+#[ test ]
+//
+fn pending_flush_error()
+{
+	let     ra   = vec![ ReadyAction::Ok     , ReadyAction::Ok                                   ];
+	let     sa   = vec![ SendAction::Ok      , SendAction::Ok                                    ];
+	let     fa   = vec![ FlushAction::Pending, FlushAction::Error( io::ErrorKind::NotConnected ) ];
+	let mut wrap = IoStream::new( TestSink::new(ra, sa, fa) );
+
+	assert_matches!( write(&mut wrap, &[1, 1]), Poll::Ready(Ok(2)) );
+
+	assert_matches!
+	(
+		write( &mut wrap, &[2] ),
+		Poll::Ready( Err(e) ) => assert_eq!( e.kind(), io::ErrorKind::NotConnected )
+	);
+
+	assert_eq!( wrap.inner().poll_ready, 1 );
+	assert_eq!( wrap.inner().start_send, 1 );
+}
+
+
+
+// After a successful poll_flush, there's nothing left to finish before the next write.
+//
+#[ test ]
+//
+fn poll_flush_finishes_pending_flush()
+{
+	let     ra    = vec![ ReadyAction::Ok     , ReadyAction::Ok                  ] ;
+	let     sa    = vec![ SendAction::Ok      , SendAction::Ok                   ] ;
+	let     fa    = vec![ FlushAction::Pending, FlushAction::Ok, FlushAction::Ok ] ;
+	let mut wrap  = IoStream::new( TestSink::new(ra, sa, fa) )                     ;
+	let     waker = noop_waker()                  ;
+	let mut cx    = Context::from_waker( &waker ) ;
+
+	assert_matches!( write(&mut wrap, &[1, 1])              , Poll::Ready(Ok(2 )) );
+	assert_matches!( Pin::new(&mut wrap).poll_flush(&mut cx), Poll::Ready(Ok(())) );
+
+	// Only the flush after the write.
+	//
+	assert_matches!( write(&mut wrap, &[2]), Poll::Ready(Ok(1)) );
+
+	assert_eq!( wrap.inner().poll_flush, 3 );
 }

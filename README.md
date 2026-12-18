@@ -33,6 +33,7 @@ Care is taken when polling the underlying `Stream` several times, to send a dumm
    - [Security](#security)
 - [Usage](#usage)
    - [Basic Example](#basic-example)
+   - [Flushing](#flushing)
    - [API](#api)
 - [Contributing](#contributing)
    - [Code of Conduct](#code-of-conduct)
@@ -100,6 +101,30 @@ fn usage( transport: impl Stream< Item=Result<Vec<u8>, io::Error> > + Sink< Vec<
 }
 
 ```
+
+### Flushing
+
+The `Sink` underneath can buffer. Eg. tungstenite keeps websocket frames in a buffer until it's flushed. `IoStream`
+does two things so that data doesn't stay there:
+
+- After each write it tries to flush right away, because many callers only flush at the very end.
+- That flush can return `Pending`, eg. when the TCP send buffer is full. The data was already given to the sink, so
+  `poll_write` still reports it as written: returning `Pending` would mean nothing was taken, and the caller would send
+  it again. Instead, the next write finishes that flush first, and returns `Pending` without taking new data until the
+  sink has flushed. That's how a `TcpStream` behaves when the kernel buffer is full.
+
+This makes it unlikely, but can't guarantee it for the last write: if its flush finds the send buffer full, and the
+caller doesn't write again or call `poll_flush`, that data stays in the sink's buffer. As with any `AsyncWrite` that
+buffers, like `BufWriter`, **the caller has to flush**, eg. with `AsyncWriteExt::flush` when it waits for an answer.
+
+Be careful with copying. `futures::io::copy_buf` (and `copy`) only flush when the reader reaches the end. If the
+other side waits for the data before it sends more or closes, eg. an echo that copies from the read half to the write
+half of the same connection, it deadlocks: the peer waits for the end of the echo, while `copy_buf` waits for the
+peer. Whether it happens depends on whether the last flush finds the send buffer full, so it hangs only sometimes.
+tokio's copy doesn't have this problem: it flushes whenever the reader has nothing ready. `tokio::io::copy` does
+since tokio 1.10, `tokio::io::copy_buf` since tokio 1.54. With the `tokio_io` feature `IoStream` implements tokio's
+`AsyncRead` and `AsyncWrite`, so they can be used. Otherwise, write a loop that reads, writes and flushes each chunk.
+
 
 ## API
 
