@@ -268,8 +268,8 @@ impl<St, I> IoStream<St, I> where St: Unpin
 					{
 						// order matters
 						//
-						Err(e)               => return Poll::Ready( Err(e) )                               ,
-						Ok(n) if n < b.len() => return Poll::Ready( Ok(n) ), // stream is pending or ended ,
+						Err(e)               => return Poll::Ready( Err(e) ) ,
+						Ok(n) if n < b.len() => return Poll::Ready( Ok(n) )  , // stream is pending or ended
 
 						Ok(n) =>
 						// we filled entire buffer, we can pass to the next one
@@ -296,8 +296,8 @@ impl<St, I> IoStream<St, I> where St: Unpin
 					{
 						// order matters
 						//
-						Poll::Pending                       => return Poll::Ready( Ok(have_read) )                                    ,
-						Poll::Ready( Ok(n) ) if n < b.len() => return Poll::Ready( Ok(have_read + n) ), // stream is pending or ended ,
+						Poll::Pending                       => return Poll::Ready( Ok(have_read) )     ,
+						Poll::Ready( Ok(n) ) if n < b.len() => return Poll::Ready( Ok(have_read + n) ) , // stream is pending or ended
 
 						Poll::Ready( Ok(n) ) =>
 						// we filled entire buffer, we can pass to the next one
